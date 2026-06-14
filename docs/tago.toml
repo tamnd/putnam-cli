@@ -1,0 +1,10 @@
+title       = "putnam"
+baseURL     = "https://putnam-cli.tamnd.com/"
+description = "A command line for putnam."
+contentDir  = "content"
+outputDir   = "public"
+theme       = "tago-doks"
+syntaxHighlight = "true"
+
+[params]
+github = "https://github.com/tamnd/putnam-cli"
