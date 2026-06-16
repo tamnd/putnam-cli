@@ -218,3 +218,139 @@ func TestEditionsNoSolutions(t *testing.T) {
 		t.Errorf("SolutionsURL = %q, want empty", editions[0].SolutionsURL)
 	}
 }
+
+func TestListFilterByYear(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = fmt.Fprint(w, fakeIndexHTML)
+	}))
+	defer ts.Close()
+
+	c := newTestClient(ts)
+	editions, err := c.List(context.Background(), 2025, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(editions) != 1 {
+		t.Fatalf("want 1 edition for 2025, got %d", len(editions))
+	}
+	if editions[0].Year != 2025 {
+		t.Errorf("Year = %d, want 2025", editions[0].Year)
+	}
+}
+
+func TestEditionForYear_found(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = fmt.Fprint(w, fakeIndexHTML)
+	}))
+	defer ts.Close()
+
+	c := newTestClient(ts)
+	e, ok, err := c.EditionForYear(context.Background(), 2024)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !ok {
+		t.Fatal("expected ok=true for year 2024")
+	}
+	if e.Year != 2024 {
+		t.Errorf("Year = %d, want 2024", e.Year)
+	}
+}
+
+func TestEditionForYear_notFound(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = fmt.Fprint(w, fakeIndexHTML)
+	}))
+	defer ts.Close()
+
+	c := newTestClient(ts)
+	_, ok, err := c.EditionForYear(context.Background(), 1900)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ok {
+		t.Fatal("expected ok=false for year 1900 (not in fixture)")
+	}
+}
+
+func TestProblems_bothParts(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = fmt.Fprint(w, fakeIndexHTML)
+	}))
+	defer ts.Close()
+
+	c := newTestClient(ts)
+	problems, err := c.Problems(context.Background(), 2025, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 2 parts x 6 problems = 12
+	if len(problems) != 12 {
+		t.Errorf("got %d problems, want 12 (2 parts x 6)", len(problems))
+	}
+	if problems[0].Part != "A" || problems[0].Number != 1 || problems[0].Code != "A1" {
+		t.Errorf("problems[0] = %+v, want Part=A Number=1 Code=A1", problems[0])
+	}
+	if problems[6].Part != "B" || problems[6].Number != 1 || problems[6].Code != "B1" {
+		t.Errorf("problems[6] = %+v, want Part=B Number=1 Code=B1", problems[6])
+	}
+}
+
+func TestProblems_partA(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = fmt.Fprint(w, fakeIndexHTML)
+	}))
+	defer ts.Close()
+
+	c := newTestClient(ts)
+	problems, err := c.Problems(context.Background(), 2025, "A")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(problems) != 6 {
+		t.Errorf("got %d problems, want 6 for part A", len(problems))
+	}
+	for _, p := range problems {
+		if p.Part != "A" {
+			t.Errorf("got part %q, want A", p.Part)
+		}
+	}
+}
+
+func TestProblems_yearNotFound(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = fmt.Fprint(w, fakeIndexHTML)
+	}))
+	defer ts.Close()
+
+	c := newTestClient(ts)
+	_, err := c.Problems(context.Background(), 1900, "")
+	if err == nil {
+		t.Fatal("expected error for year 1900")
+	}
+}
+
+func TestGetInfo(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = fmt.Fprint(w, fakeIndexHTML)
+	}))
+	defer ts.Close()
+
+	c := newTestClient(ts)
+	info, err := c.GetInfo(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.TotalEditions != 2 {
+		t.Errorf("TotalEditions = %d, want 2", info.TotalEditions)
+	}
+	if info.MinYear != 2024 {
+		t.Errorf("MinYear = %d, want 2024", info.MinYear)
+	}
+	if info.MaxYear != 2025 {
+		t.Errorf("MaxYear = %d, want 2025", info.MaxYear)
+	}
+	if info.WithSolutions != 2 {
+		t.Errorf("WithSolutions = %d, want 2", info.WithSolutions)
+	}
+}
