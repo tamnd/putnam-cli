@@ -246,6 +246,104 @@ func (c *Client) pace() {
 	c.last = time.Now()
 }
 
+// List is an alias for Editions, renamed for the new command surface.
+func (c *Client) List(ctx context.Context, year int, limit int) ([]Edition, error) {
+	all, err := c.Editions(ctx, 0)
+	if err != nil {
+		return nil, err
+	}
+	var result []Edition
+	rank := 0
+	for _, e := range all {
+		if year > 0 && e.Year != year {
+			continue
+		}
+		rank++
+		e.Rank = rank
+		result = append(result, e)
+		if limit > 0 && len(result) >= limit {
+			break
+		}
+	}
+	return result, nil
+}
+
+// EditionForYear returns the Edition for a specific year, or an error if not found.
+func (c *Client) EditionForYear(ctx context.Context, year int) (Edition, bool, error) {
+	editions, err := c.Editions(ctx, 0)
+	if err != nil {
+		return Edition{}, false, err
+	}
+	for _, e := range editions {
+		if e.Year == year {
+			return e, true, nil
+		}
+	}
+	return Edition{}, false, nil
+}
+
+// Problems returns all problems for a given year and optional part filter.
+// Each Putnam exam has two parts (A and B), each with 6 problems.
+// part can be "A", "B", or "" for all.
+func (c *Client) Problems(ctx context.Context, year int, part string) ([]Problem, error) {
+	e, ok, err := c.EditionForYear(ctx, year)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return nil, fmt.Errorf("no Putnam edition found for year %d", year)
+	}
+
+	var problems []Problem
+	for _, p := range []string{"A", "B"} {
+		if part != "" && p != part {
+			continue
+		}
+		for n := 1; n <= 6; n++ {
+			problems = append(problems, Problem{
+				Year:        year,
+				Part:        p,
+				Number:      n,
+				Code:        fmt.Sprintf("%s%d", p, n),
+				ProblemsURL: e.ProblemsURL,
+			})
+		}
+	}
+	return problems, nil
+}
+
+// GetInfo returns aggregate statistics about the archive.
+func (c *Client) GetInfo(ctx context.Context) (Info, error) {
+	editions, err := c.Editions(ctx, 0)
+	if err != nil {
+		return Info{}, err
+	}
+	if len(editions) == 0 {
+		return Info{}, nil
+	}
+	info := Info{
+		MinYear:       editions[len(editions)-1].Year, // sorted descending
+		MaxYear:       editions[0].Year,
+		TotalEditions: len(editions),
+	}
+	for _, e := range editions {
+		if e.SolutionsURL != "" {
+			info.WithSolutions++
+		}
+		if e.WinnersURL != "" {
+			info.WithWinners++
+		}
+		if e.ResultsURL != "" {
+			info.WithResults++
+		}
+	}
+	return info, nil
+}
+
 func backoff(attempt int) time.Duration {
-	return min(time.Duration(attempt)*500*time.Millisecond, 5*time.Second)
+	d := time.Duration(attempt) * 500 * time.Millisecond
+	if d > 5*time.Second {
+		return 5 * time.Second
+	}
+	return d
 }
